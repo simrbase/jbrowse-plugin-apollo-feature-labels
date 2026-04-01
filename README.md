@@ -1,67 +1,51 @@
-# jbrowse-plugin-apollo-annotation-browser
+# jbrowse-plugin-apollo-feature-labels
 
-A JBrowse 2 plugin that adds an **Annotation Browser** drawer widget to [Apollo](https://github.com/GMOD/Apollo3). It shows all user-submitted annotations across an assembly in a searchable, sortable table — including who created and last modified each annotation, when, and where on the genome.
+A JBrowse 2 plugin that draws feature name labels below gene glyphs on the [Apollo](https://github.com/GMOD/Apollo3) annotation track.
 
-![Annotation Browser](annotation_browser.png)
+![Feature labels on Apollo annotation track](apollo-gene-label.png)
+
+Apollo's built-in gene glyph does not display feature names on the track. This plugin adds a canvas overlay that reads the `Name` attribute from each top-level feature and renders it as text just below the feature row, updating reactively as you pan and zoom.
 
 ## Features
 
-- **Browse all annotations** for any Apollo assembly in a compact drawer table
-- **Expandable gene rows**: click the chevron to expand a gene and see its mRNA children
-- **Edit names inline**: double-click any Name cell to set or update the `Name` attribute directly in the table — saves to Apollo immediately
-- **See who annotated what**: creator, last modifier, and last modified timestamp
-- **Navigate to any annotation** with a single "Go to" click — jumps the linear genome view to that feature
-- **Quick filter / search** via the built-in toolbar search box
-- **Assembly picker**: if no assembly is open in the viewer, prompts you to select one from a dropdown
-- **Toggleable columns**: Created column is hidden by default but can be turned on via the column menu
-- Works with Apollo's authentication — no extra credentials needed
+- Draws feature names below each top-level feature glyph on the Apollo annotation track
+- Reads the `gff_name` attribute first, then falls back to `Name` (handles both GFF3-imported and manually created annotations)
+- Labels only appear when the feature is wide enough on screen (≥ 20px) — no cluttered text at high zoom-out
+- Text is clipped to the feature width so it never overlaps neighboring features
+- Fully reactive via MobX — updates instantly as you navigate or as Apollo pushes annotation changes
+- Non-interactive canvas overlay — does not interfere with clicking or selecting features
 
 ## Usage
 
-1. Open JBrowse with an Apollo instance loaded
-2. Click the **Apollo** menu → **Browse Annotations**
-   - If an assembly is already open in the viewer, it loads annotations for that assembly immediately
-   - If no assembly is open, a dialog appears to select one
-3. The annotation table opens in the right-hand drawer
-4. Click **▶** on a gene row to expand and see its mRNA transcripts
-5. Click **Go to** on any row to navigate the genome view to that feature
-6. **Double-click** a Name cell to edit the feature's `Name` attribute — press Enter to save
+Once installed, feature name labels appear automatically on the Apollo annotation track. No configuration required.
 
-## Table Columns
-
-| Column | Default | Notes |
-|--------|---------|-------|
-| Go to | ✅ | Navigates the genome view to the feature |
-| ▶/▼ | ✅ | Expand/collapse gene to show mRNA children |
-| Name | ✅ | Feature `Name` attribute — double-click to edit; blank if not yet set |
-| Type | ✅ | Feature type (gene, mRNA, etc.) |
-| Location | ✅ | `refSeq:start–end` |
-| Created By | ✅ | User who first created the annotation |
-| Last Modified By | ✅ | User who most recently edited it |
-| Last Modified | ✅ | Timestamp of most recent edit |
-| Created | hidden | Creation timestamp — toggle on via column menu |
-
-## Notes on Name vs ID
-
-The `Name` attribute is for human-readable labels and can be freely edited. The `ID` attribute is the stable unique identifier used internally by Apollo and is never modified by this plugin.
+Labels are drawn for features that have either:
+- A `gff_name` attribute (set by GFF3 import via Apollo's `Name=` field)
+- A `Name` attribute (set when creating annotations manually in the Apollo UI)
 
 ## Deployment
 
-Build the plugin and copy the built JS to your JBrowse web directory, then register it in `config.json`:
+Use `apollo-add-plugin` from [apollo-tools](https://github.com/your-org/apollo-tools):
+
+```bash
+apollo-add-plugin /path/to/jbrowse-plugin-apollo-feature-labels -i <instance>
+```
+
+Or manually build and register:
 
 ```bash
 npm install
 npm run build
-# copy dist/jbrowse-plugin-apollo-annotation-browser.umd.development.js to your web directory
+# copy dist/jbrowse-plugin-apollo-feature-labels.umd.production.min.js to your JBrowse web directory
 ```
 
 ```json
 {
   "plugins": [
     {
-      "name": "ApolloAnnotationBrowser",
+      "name": "ApolloFeatureLabels",
       "umdLoc": {
-        "uri": "jbrowse-plugin-apollo-annotation-browser.umd.development.js"
+        "uri": "jbrowse-plugin-apollo-feature-labels.js"
       }
     }
   ]
@@ -80,9 +64,9 @@ npm start         # dev server with watch
 
 ## How It Works
 
-The plugin uses Apollo's `/changes` API endpoint to find all `AddFeatureChange` and `AddFeaturesFromFileChange` events for the selected assembly. It resolves full feature details (name, type, location, child features) via `/features/getByIds`, then builds a table showing the creator (first change per feature) and last modifier (most recent change). Deleted features are automatically excluded.
+The plugin uses JBrowse2's `Core-extendPluggableElement` extension point to wrap the `LinearApolloDisplay` React component. A `GeneLabelsOverlay` canvas component is rendered on top of the Apollo track using absolute positioning and `pointer-events: none`.
 
-Inline name editing submits a `FeatureAttributeChange` to Apollo's `/changes` endpoint, updating only the `Name` attribute without touching the stable `ID`.
+Inside the overlay, a MobX `autorun` reacts to changes in `featureLayouts`, `featuresHeight`, and the linear genome view's pan/zoom state. For each top-level feature (row index 0) in the layout, it reads the feature's `gff_name` or `Name` attribute and draws the text on the canvas just below the feature row using `ctx.fillText()` with `maxWidth` clipping.
 
 ## License
 
